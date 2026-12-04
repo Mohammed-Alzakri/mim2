@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "model": "heygen:voice@1.0-turbo-free",
+  "language": "ar",
+  "defaultProfile": "soft",
+  "outputFormat": "MP3",
+  "profiles": [
+    {
+      "id": "soft",
+      "name": "ليان الناعمة",
+      "voice": "3195f3da04c94984a0a77a4b757c8119",
+      "expressiveness": 0.75
+    },
+    {
+      "id": "gentle",
+      "name": "ليان الرقيقة",
+      "voice": "48476d5a314943149b9522fb666b128a",
+      "expressiveness": 0.7
+    },
+    {
+      "id": "saudi_trial",
+      "name": "ليان السعودية (تجريبي)",
+      "voice": "a6752292cd204ac4a80a25fb575b1327",
+      "expressiveness": 0.85
+    },
+    {
+      "id": "playful",
+      "name": "ليان المرحة",
+      "voice": "6ab7f456be114a109f8c8006567f638c",
+      "expressiveness": 0.95
+    },
+    {
+      "id": "warm",
+      "name": "ليان الرومانسية",
+      "voice": "41f17b4ebd334ac99a91c2aada5f86d7",
+      "expressiveness": 0.65
+    }
+  ],
+  "notes": "Use on server only; keep Runware credentials out of client. Saudi dialect and audio quality require listening verification. Free shared capacity may be limited. This catalog is not a deployed integration."
+}
