@@ -26,14 +26,14 @@ public class MainActivity extends Activity {
   final int BG=0xff0d0c16, SURFACE=0xff19182a, FG=0xfff5f1ff, MUTED=0xffb4acc9, PURPLE=0xff8058f7;
   Handler main=new Handler(Looper.getMainLooper());
   LinearLayout root, gallery;
-  EditText prompt, endpoint;
+  EditText prompt, endpoint, apiKey, hfKey, hfModel;
   Spinner model, mode, ratio;
   TextView status, selectedImage;
   Button generate, compare;
   byte[] sourceImage=null;
   Bitmap lastBitmap;
   Uri lastSaved;
-  final String[] models={"Sana - Pollinations Classic (مجاني محدود)","Animagine XL - خادمي","SDXL - خادمي","FLUX - خادمي","نموذج تلقائي - خادمي"};
+  final String[] models={"تلقائي: المجاني ثم المحركات المصرح بها","Sana - Pollinations Classic (محدود بلا مفتاح)","Pollinations API - يحتاج مفتاح","Hugging Face - يحتاج رصيدًا ورمزًا","Animagine XL - VPS","SDXL - VPS","FLUX - VPS","نموذج تلقائي - VPS"};
   final String[] modes={"إنشاء صورة","تعديل الصورة المرفوعة","تغيير الخلفية والملابس","تكبير وتحسين الصورة"};
   final String[] ratios={"مربع 512×512","عمودي 512×768","أفقي 768×512"};
   public void onCreate(Bundle b){super.onCreate(b);
@@ -49,9 +49,12 @@ public class MainActivity extends Activity {
     blockHeader("الصورة المرجعية");Button upload=button("＋  اختيار صورة من الهاتف",SURFACE);root.addView(upload);
     selectedImage=label("لا توجد صورة مرفوعة",13,MUTED,false);root.addView(selectedImage);
     upload.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_GET_CONTENT);i.setType("image/*");startActivityForResult(i,120);});
+    blockHeader("مفتاح Pollinations (اختياري)");apiKey=new EditText(this);styleEdit(apiKey,"sk_... • لا يُحفظ المفتاح في التطبيق");apiKey.setSingleLine(true);apiKey.setInputType(129);root.addView(apiKey);
+    blockHeader("رمز Hugging Face (اختياري)");hfKey=new EditText(this);styleEdit(hfKey,"hf_... • لا يُحفظ المفتاح في التطبيق");hfKey.setSingleLine(true);hfKey.setInputType(129);root.addView(hfKey);
+    blockHeader("نموذج Hugging Face");hfModel=new EditText(this);styleEdit(hfModel,"مثال: black-forest-labs/FLUX.1-schnell");hfModel.setSingleLine(true);hfModel.setText("black-forest-labs/FLUX.1-schnell");root.addView(hfModel);
     blockHeader("خادم VPS اختياري");endpoint=new EditText(this);styleEdit(endpoint,"https://your-vps-domain");endpoint.setSingleLine(true);
     endpoint.setText(getPreferences(0).getString("endpoint",""));root.addView(endpoint);
-    root.addView(label("النماذج Animagine وSDXL وFLUX والتعديل والتكبير تحتاج خادم HTTPS مجهزًا بخدمة /generate. لا توجد مفاتيح مضمّنة في التطبيق.",12,MUTED,false));
+    root.addView(label("مهم: لا توجد مفاتيح عامة مضمّنة. المحركات تحتاج رصيد حسابك أو VPS جاهزًا. لا تُحفظ مفاتيحك محليًا، وتُرسل فقط لمقدم الخدمة الذي تختاره عبر HTTPS. التعديل والتكبير يحتاجان VPS يدعم العملية.",12,MUTED,false));
     generate=button("✦  توليد الصورة",PURPLE);root.addView(generate);
     compare=button("⇄  مقارنة المولدات المتاحة",SURFACE);root.addView(compare);
     status=label("جاهز. Sana مجانية بمعدل محدود وحسب توفر الخدمة.",13,MUTED,false);root.addView(status);
@@ -71,26 +74,63 @@ public class MainActivity extends Activity {
   void message(String s){main.post(()->status.setText(s));}
   void busy(boolean v){main.post(()->{generate.setEnabled(!v);compare.setEnabled(!v);});}
   void start(boolean comparison){
-    String text=prompt.getText().toString().trim();int m=model.getSelectedItemPosition();int op=mode.getSelectedItemPosition();
-    String host=endpoint.getText().toString().trim().replaceAll("/+$","");
-    if(text.isEmpty() && op!=3){status.setText("اكتب وصف الصورة أولاً");return;}
-    if(op!=0 && sourceImage==null){status.setText("اختر صورة من الهاتف أولاً");return;}
-    if((m!=0||op!=0) && !host.startsWith("https://")){status.setText("هذه العملية تتطلب عنوان خادم HTTPS جاهز");return;}
-    getPreferences(0).edit().putString("endpoint",host).apply();busy(true);message("يتم الاتصال بالمولد...");
-    final int[] wh={512,512};if(ratio.getSelectedItemPosition()==1){wh[1]=768;}else if(ratio.getSelectedItemPosition()==2){wh[0]=768;}
-    new Thread(()->{
-      try {
-        if(comparison && op==0){
-          try {render(fetchSana(text,wh[0],wh[1]),"Sana • Pollinations");}catch(Exception e){message("Sana غير متاح: "+e.getMessage());}
-          if(host.startsWith("https://")){try{render(fetchServer(host,text,m==0?1:m,op,wh[0],wh[1]),"VPS • "+models[m==0?1:m]);}catch(Exception e){message("VPS غير متاح: "+e.getMessage());}}
-          else message("اكتملت المحاولة. للمقارنة بمحرك آخر أدخل خادم VPS.");
-        } else if(m==0 && op==0){
-          try{render(fetchSana(text,wh[0],wh[1]),"Sana • Pollinations");}
-          catch(Exception first){if(host.startsWith("https://")){message("Sana غير متاح؛ التحويل إلى VPS...");render(fetchServer(host,text,4,0,wh[0],wh[1]),"VPS تلقائي");}
-            else throw new Exception("المولد المجاني غير متاح: "+first.getMessage()+"؛ أدخل VPS للبديل");}
-        }else render(fetchServer(host,text,m,op,wh[0],wh[1]),models[m]);
-      }catch(Exception err){message("تعذر التوليد: "+err.getMessage());}finally{busy(false);}
-    }).start();
+    final String p=prompt.getText().toString().trim();
+    final String host=endpoint.getText().toString().trim().replaceAll("/+$","");
+    final String pollKey=apiKey.getText().toString().trim(),hugKey=hfKey.getText().toString().trim(),hugModel=hfModel.getText().toString().trim();
+    final int m=model.getSelectedItemPosition(),op=mode.getSelectedItemPosition();
+    if(p.isEmpty()&&op!=3){status.setText("اكتب وصف الصورة أولاً");return;}
+    if(op!=0&&sourceImage==null){status.setText("اختر صورة للتعديل أو التكبير");return;}
+    if(op!=0&&!host.startsWith("https://")){status.setText("تعديل الصور يحتاج خادم VPS يدعم العملية");return;}
+    if(m==2&&!pollKey.startsWith("sk_")){status.setText("Pollinations: أدخل مفتاح sk_ صالحًا");return;}
+    if(m==3&&(!hugKey.startsWith("hf_")||hugModel.isEmpty())){status.setText("Hugging Face: أدخل الرمز واسم النموذج");return;}
+    if(m>=4&&!host.startsWith("https://")){status.setText("أدخل خادم VPS HTTPS صالحًا");return;}
+    if(m==0&&op==0&&!host.startsWith("https://")&&pollKey.isEmpty()&&hugKey.isEmpty())message("التلقائي: تجربة Sana المجانية فقط. البقية تحتاج مفاتيح أو خادمًا.");
+    getPreferences(0).edit().putString("endpoint",host).apply();busy(true);message("جارٍ اختبار المحرك وتنفيذ الطلب...");
+    final int[] wh={512,512};if(ratio.getSelectedItemPosition()==1)wh[1]=768;else if(ratio.getSelectedItemPosition()==2)wh[0]=768;
+    new Thread(()->{try{
+      if(comparison&&op==0){
+        int success=0;String errors="";
+        try{render(fetchSana(p,wh[0],wh[1]),"Sana Classic");success++;}catch(Exception e){errors+="Sana: "+e.getMessage()+"; ";}
+        if(pollKey.startsWith("sk_")){try{render(fetchPollinations(p,wh[0],wh[1],pollKey),"Pollinations Auth");success++;}catch(Exception e){errors+="Pollinations: "+e.getMessage()+"; ";}}
+        if(host.startsWith("https://")){try{render(fetchServer(host,p,7,0,wh[0],wh[1]),"VPS Auto");success++;}catch(Exception e){errors+="VPS: "+e.getMessage()+"; ";}}
+        if(success==0)throw new Exception(errors.isEmpty()?"لا يوجد محرك جاهز":errors);
+        message("نجحت "+success+" تجربة. "+errors);
+      } else if(op!=0){render(fetchServer(host,p,m>=4?m:7,op,wh[0],wh[1]),"VPS • تعديل الصورة");}
+      else if(m==1){render(fetchSana(p,wh[0],wh[1]),"Sana Classic");}
+      else if(m==2){render(fetchPollinations(p,wh[0],wh[1],pollKey),"Pollinations Auth");}
+      else if(m==3){render(fetchHuggingFace(p,hugKey,hugModel),"Hugging Face");}
+      else if(m>=4){render(fetchServer(host,p,m,op,wh[0],wh[1]),"VPS");}
+      else {
+        String failures="";
+        try{render(fetchSana(p,wh[0],wh[1]),"Sana Classic");}
+        catch(Exception e){failures="Sana: "+e.getMessage();boolean ok=false;
+          if(pollKey.startsWith("sk_"))try{render(fetchPollinations(p,wh[0],wh[1],pollKey),"Pollinations Auth");ok=true;}catch(Exception ignored){failures+="; Pollinations: "+ignored.getMessage();}
+          if(!ok&&host.startsWith("https://"))try{render(fetchServer(host,p,7,0,wh[0],wh[1]),"VPS Auto");ok=true;}catch(Exception ignored){failures+="; VPS: "+ignored.getMessage();}
+          if(!ok&&hugKey.startsWith("hf_"))try{render(fetchHuggingFace(p,hugKey,hugModel),"Hugging Face");ok=true;}catch(Exception ignored){failures+="; HF: "+ignored.getMessage();}
+          if(!ok)throw new Exception(failures);
+        }
+      }
+    }catch(Exception e){message("تعذر التوليد: "+e.getMessage());}finally{busy(false);}}).start();
+  }
+  Bitmap fetchPollinations(String p,int w,int h,String key)throws Exception{
+    String url="https://gen.pollinations.ai/image/"+java.net.URLEncoder.encode(p,"UTF-8").replace("+","%20")+"?width="+w+"&height="+h;
+    HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(16000);c.setReadTimeout(120000);
+    c.setRequestProperty("Authorization","Bearer "+key);return readBinaryImage(c);
+  }
+  Bitmap fetchHuggingFace(String p,String key,String modelId)throws Exception{
+    if(!modelId.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))throw new Exception("اسم النموذج غير صالح");
+    URL url=new URL("https://router.huggingface.co/hf-inference/models/"+modelId);
+    HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setRequestMethod("POST");c.setConnectTimeout(16000);c.setReadTimeout(180000);c.setDoOutput(true);
+    c.setRequestProperty("Authorization","Bearer "+key);c.setRequestProperty("Content-Type","application/json");
+    JSONObject j=new JSONObject();j.put("inputs",p);
+    try(OutputStream out=c.getOutputStream()){out.write(j.toString().getBytes("UTF-8"));}
+    return readBinaryImage(c);
+  }
+  Bitmap readBinaryImage(HttpURLConnection c)throws Exception{
+    try{int code=c.getResponseCode();if(code!=200)throw new Exception("HTTP "+code+" (تحقق من الرصيد والمفتاح ودعم النموذج)");
+      String ct=c.getContentType();if(ct==null||!ct.startsWith("image/"))throw new Exception("الاستجابة ليست صورة: "+ct);
+      try(InputStream in=c.getInputStream()){Bitmap b=BitmapFactory.decodeStream(in);if(b==null)throw new Exception("صورة غير صالحة");return b;}
+    }finally{c.disconnect();}
   }
   Bitmap fetchSana(String p,int w,int h)throws Exception{
     String url="https://image.pollinations.ai/prompt/"+java.net.URLEncoder.encode(p,"UTF-8").replace("+","%20")+"?width="+w+"&height="+h+"&nologo=true";
@@ -99,7 +139,7 @@ public class MainActivity extends Activity {
   }
   Bitmap fetchServer(String host,String p,int m,int op,int w,int h)throws Exception{
     HttpURLConnection c=(HttpURLConnection)new URL(host+"/generate").openConnection();c.setRequestMethod("POST");c.setConnectTimeout(18000);c.setReadTimeout(180000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");
-    JSONObject j=new JSONObject();j.put("prompt",p);j.put("model",m==1?"animagine-xl":m==2?"sdxl":m==3?"flux":"auto");j.put("operation",op==0?"generate":op==1?"edit":op==2?"replace":"upscale");j.put("width",w);j.put("height",h);if(sourceImage!=null&&op!=0)j.put("image_base64",Base64.encodeToString(sourceImage,Base64.NO_WRAP));
+    JSONObject j=new JSONObject();j.put("prompt",p);j.put("model",m==4?"animagine-xl":m==5?"sdxl":m==6?"flux":"auto");j.put("operation",op==0?"generate":op==1?"edit":op==2?"replace":"upscale");j.put("width",w);j.put("height",h);if(sourceImage!=null&&op!=0)j.put("image_base64",Base64.encodeToString(sourceImage,Base64.NO_WRAP));
     try(OutputStream out=c.getOutputStream()){out.write(j.toString().getBytes("UTF-8"));}try{int code=c.getResponseCode();if(code!=200)throw new Exception("HTTP "+code);ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){bytes.write(buf,0,n);if(bytes.size()>26*1024*1024)throw new Exception("الاستجابة كبيرة");}}
       JSONObject result=new JSONObject(bytes.toString("UTF-8"));byte[] raw=Base64.decode(result.getString("image_base64"),Base64.DEFAULT);Bitmap b=BitmapFactory.decodeByteArray(raw,0,raw.length);if(b==null)throw new Exception("صورة غير صالحة");return b;
     }finally{c.disconnect();}
