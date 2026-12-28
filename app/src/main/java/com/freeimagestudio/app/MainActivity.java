@@ -1,0 +1,18 @@
+package com.freeimagestudio.app;
+import android.app.*; import android.os.*; import android.graphics.*; import android.view.*; import android.widget.*; import org.json.*; import java.net.*; import java.io.*;
+public class MainActivity extends Activity {
+ LinearLayout page; EditText prompt,server,model; TextView status; Button run; Handler ui=new Handler(Looper.getMainLooper());
+ int dark=0xff10121f,white=0xffeeeeff; TextView text(String x){ TextView t=new TextView(this);t.setText(x);t.setTextColor(white);t.setTextSize(17);t.setPadding(4,14,4,8);return t;}
+ EditText field(String hint,String preset){EditText e=new EditText(this);e.setHint(hint);e.setText(preset);e.setTextColor(white);e.setHintTextColor(0xffaaaaaa);return e;}
+ public void onCreate(Bundle b){super.onCreate(b); ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);page=new LinearLayout(this);page.setPadding(25,30,25,30);page.setOrientation(1);page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);sc.addView(page);setContentView(sc);
+ TextView title=text("✦ Free Image Studio");title.setTextSize(27);page.addView(title);page.addView(text("تجربة توليد الصور عبر خادم HTTPS — إصدار أولي"));
+ page.addView(text("وصف الصورة"));prompt=field("اكتب وصف الصورة","");prompt.setMinLines(3);page.addView(prompt);
+ page.addView(text("نوع الصورة"));Spinner style=new Spinner(this);String[] styles={"أنمي","واقعي","ثلاثي الأبعاد","كرتون","فن رقمي"};style.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,styles));page.addView(style);
+ page.addView(text("اسم المولد"));model=field("اسم النموذج","animagine-xl");page.addView(model);
+ page.addView(text("عنوان خادم التوليد"));server=field("https://your-server.example",getPreferences(0).getString("server",""));page.addView(server);
+ status=text("يحتاج التطبيق إلى API متوافق على خادمك. لا توجد خدمة مجانية مضمونة افتراضيًا.");page.addView(status);run=new Button(this);run.setText("إنشاء صورة");page.addView(run);
+ LinearLayout gallery=new LinearLayout(this);gallery.setOrientation(1);page.addView(gallery);
+ run.setOnClickListener(v->{String endpoint=server.getText().toString().trim(),p=prompt.getText().toString().trim();if(!endpoint.startsWith("https://")||p.isEmpty()){status.setText("أدخل الوصف ورابط HTTPS صالحًا");return;}getPreferences(0).edit().putString("server",endpoint).apply();run.setEnabled(false);status.setText("جارٍ التوليد...");
+ new Thread(()->{try{URL url=new URL(endpoint.replaceAll("/+$","")+"/generate");HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setRequestMethod("POST");c.setConnectTimeout(15000);c.setReadTimeout(180000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");JSONObject req=new JSONObject();req.put("prompt",p);req.put("model",model.getText().toString());req.put("style",style.getSelectedItem().toString());try(OutputStream out=c.getOutputStream()){out.write(req.toString().getBytes("UTF-8"));}if(c.getResponseCode()!=200)throw new Exception("HTTP "+c.getResponseCode());ByteArrayOutputStream buf=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] a=new byte[8192];int n;while((n=in.read(a))!=-1)buf.write(a,0,n);}JSONObject obj=new JSONObject(buf.toString("UTF-8"));byte[] bytes=android.util.Base64.decode(obj.getString("image_base64"),android.util.Base64.DEFAULT);Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bitmap==null)throw new Exception("Invalid image");ui.post(()->{ImageView im=new ImageView(this);im.setAdjustViewBounds(true);im.setImageBitmap(bitmap);gallery.addView(im,0);status.setText("تم توليد الصورة");});}catch(Exception ex){ui.post(()->status.setText("فشل الاتصال: "+ex.getMessage()));}finally{ui.post(()->run.setEnabled(true));}}).start();
+ }); }
+}
