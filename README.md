@@ -1,0 +1,1 @@
+Free Image Studio Android prototype. Android Gradle Plugin 8.7.3; Gradle 8.9; Java 17. The app requires a user-configured HTTPS POST /generate endpoint returning JSON image_base64; no free public models are automatically connected. Advanced editing, model fallback, and persistent gallery are not implemented. Debug builds only, not a production release.
