@@ -27,15 +27,16 @@ public class MainActivity extends Activity {
   Handler main=new Handler(Looper.getMainLooper());
   LinearLayout root, gallery;
   EditText prompt, endpoint, apiKey, hfKey, hfModel;
-  Spinner model, mode, ratio;
+  Spinner model, mode, ratio, quality;
   TextView status, selectedImage;
   Button generate, compare;
   byte[] sourceImage=null;
   Bitmap lastBitmap;
   Uri lastSaved;
-  final String[] models={"تلقائي: المجاني ثم المحركات المصرح بها","Sana - Pollinations Classic (محدود بلا مفتاح)","Pollinations API - يحتاج مفتاح","Hugging Face - يحتاج رصيدًا ورمزًا","Animagine XL - VPS","SDXL - VPS","FLUX - VPS","نموذج تلقائي - VPS"};
+  final String[] models={"تلقائي: المجاني ثم المحركات المصرح بها","Sana - Pollinations Classic (محدود بلا مفتاح)","Pollinations API - يحتاج مفتاح","Hugging Face - يحتاج رصيدًا ورمزًا","Animagine XL - VPS","SDXL - VPS","FLUX - VPS","نموذج تلقائي - VPS","Animagine XL 4.0 Zero • أنمي • VPS","FLUX.2 klein 4B • واقعي وتعديل • VPS","Qwen Image 2512 • تفاصيل ونصوص • VPS","Stable Diffusion 3.5 Medium • VPS","Z-Image Turbo • صور سريعة • VPS"};
   final String[] modes={"إنشاء صورة","تعديل الصورة المرفوعة","تغيير الخلفية والملابس","تكبير وتحسين الصورة"};
-  final String[] ratios={"مربع 512×512","عمودي 512×768","أفقي 768×512"};
+  final String[] ratios={"مربع 512×512","عمودي 512×768","أفقي 768×512","مربع 1024×1024","عمودي 1024×1536","أفقي 1536×1024"};
+  final String[] qualities={"سريع - 20 خطوة","متوازن - 30 خطوة","عالي - 40 خطوة","أقصى جودة - 50 خطوة"};
   public void onCreate(Bundle b){super.onCreate(b);
     ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
     root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(26),dp(18),dp(30));root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -45,7 +46,8 @@ public class MainActivity extends Activity {
     blockHeader("وصف الصورة");prompt=new EditText(this);styleEdit(prompt,"صف المشهد، الأنمي، الإضاءة والألوان...");prompt.setMinLines(3);root.addView(prompt);
     blockHeader("اختر المولد");model=picker(models);root.addView(model);
     blockHeader("نوع العملية");mode=picker(modes);root.addView(mode);
-    blockHeader("مقاس الصورة");ratio=picker(ratios);root.addView(ratio);
+    blockHeader("مقاس الصورة");ratio=picker(ratios);root.addView(ratio);ratio.setSelection(3);
+    blockHeader("مستوى الجودة • للمحركات المحلية");quality=picker(qualities);root.addView(quality);quality.setSelection(2);
     blockHeader("الصورة المرجعية");Button upload=button("＋  اختيار صورة من الهاتف",SURFACE);root.addView(upload);
     selectedImage=label("لا توجد صورة مرفوعة",13,MUTED,false);root.addView(selectedImage);
     upload.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_GET_CONTENT);i.setType("image/*");startActivityForResult(i,120);});
@@ -86,7 +88,7 @@ public class MainActivity extends Activity {
     if(m>=4&&!host.startsWith("https://")){status.setText("أدخل خادم VPS HTTPS صالحًا");return;}
     if(m==0&&op==0&&!host.startsWith("https://")&&pollKey.isEmpty()&&hugKey.isEmpty())message("التلقائي: تجربة Sana المجانية فقط. البقية تحتاج مفاتيح أو خادمًا.");
     getPreferences(0).edit().putString("endpoint",host).apply();busy(true);message("جارٍ اختبار المحرك وتنفيذ الطلب...");
-    final int[] wh={512,512};if(ratio.getSelectedItemPosition()==1)wh[1]=768;else if(ratio.getSelectedItemPosition()==2)wh[0]=768;
+    final int[] wh={512,512};int rr=ratio.getSelectedItemPosition();if(rr==1)wh[1]=768;else if(rr==2)wh[0]=768;else if(rr==3){wh[0]=1024;wh[1]=1024;}else if(rr==4){wh[0]=1024;wh[1]=1536;}else if(rr==5){wh[0]=1536;wh[1]=1024;}
     new Thread(()->{try{
       if(comparison&&op==0){
         int success=0;String errors="";
@@ -139,7 +141,8 @@ public class MainActivity extends Activity {
   }
   Bitmap fetchServer(String host,String p,int m,int op,int w,int h)throws Exception{
     HttpURLConnection c=(HttpURLConnection)new URL(host+"/generate").openConnection();c.setRequestMethod("POST");c.setConnectTimeout(18000);c.setReadTimeout(180000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");
-    JSONObject j=new JSONObject();j.put("prompt",p);j.put("model",m==4?"animagine-xl":m==5?"sdxl":m==6?"flux":"auto");j.put("operation",op==0?"generate":op==1?"edit":op==2?"replace":"upscale");j.put("width",w);j.put("height",h);if(sourceImage!=null&&op!=0)j.put("image_base64",Base64.encodeToString(sourceImage,Base64.NO_WRAP));
+    JSONObject j=new JSONObject();j.put("prompt",p);String[] ids={"auto","sana","pollinations","huggingface","animagine-xl","sdxl","flux","auto","cagliostrolab/animagine-xl-4.0-zero","black-forest-labs/FLUX.2-klein-4B","Qwen/Qwen-Image-2512","stabilityai/stable-diffusion-3.5-medium","Tongyi-MAI/Z-Image-Turbo"};
+    j.put("model",ids[m>=0&&m<ids.length?m:0]);j.put("steps",new int[]{20,30,40,50}[quality.getSelectedItemPosition()]);j.put("quality",quality.getSelectedItemPosition()==3?"ultra":quality.getSelectedItemPosition()==2?"high":"standard");j.put("negative_prompt","low resolution, blurry, low detail, jpeg artifacts, deformed, oversaturated");j.put("operation",op==0?"generate":op==1?"edit":op==2?"replace":"upscale");j.put("width",w);j.put("height",h);if(sourceImage!=null&&op!=0)j.put("image_base64",Base64.encodeToString(sourceImage,Base64.NO_WRAP));
     try(OutputStream out=c.getOutputStream()){out.write(j.toString().getBytes("UTF-8"));}try{int code=c.getResponseCode();if(code!=200)throw new Exception("HTTP "+code);ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){bytes.write(buf,0,n);if(bytes.size()>26*1024*1024)throw new Exception("الاستجابة كبيرة");}}
       JSONObject result=new JSONObject(bytes.toString("UTF-8"));byte[] raw=Base64.decode(result.getString("image_base64"),Base64.DEFAULT);Bitmap b=BitmapFactory.decodeByteArray(raw,0,raw.length);if(b==null)throw new Exception("صورة غير صالحة");return b;
     }finally{c.disconnect();}
